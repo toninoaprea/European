@@ -218,6 +218,11 @@ main{display:flex;flex-direction:column;min-height:0}
     <p class="conv" id="edName" style="margin:0;word-break:break-all"></p>
     <p class="conv" style="margin:0">Trascina la foto per spostarla, rotellina per lo zoom.</p>
     <div class="sl"><div><span>Zoom</span><span id="vZoom"></span></div><input type="range" id="eZoom" min="20" max="400" step="1"></div>
+    <div class="f"><label for="eMw">Misura foto (<span id="eUnit"></span>) — larghezza × altezza</label>
+      <div style="display:flex;gap:6px;align-items:center"><input id="eMw" type="text" inputmode="decimal" aria-label="Larghezza foto"><span>×</span><input id="eMh" type="text" inputmode="decimal" aria-label="Altezza foto"></div></div>
+    <label class="chk" style="margin:0"><input type="checkbox" id="eLock" checked> Mantieni proporzioni</label>
+    <div class="grid2"><button class="btn" id="eFill">Uguale alla casella</button><button class="btn" id="eAutoSize">Automatica</button></div>
+    <p class="conv" id="eSizeInfo" style="margin:0"></p>
     <div class="sl"><div><span>Raddrizza</span><span id="vTilt"></span></div><input type="range" id="eTilt" min="-20" max="20" step="0.5"></div>
     <div class="grid2">
       <button class="btn" id="eRot">Ruota 90°</button><button class="btn" id="eCenter">Centra</button>
@@ -347,11 +352,13 @@ function drawCell(ctx,W,H,ppm,item,src,im){
   const sw90=rot%180!==0,iw=sw90?sh:sw,ih=sw90?sw:sh;let dw,dh;
   if(S.fit==='stretch'){dw=aw;dh=ah}else{const k=S.fit==='cover'?Math.max(aw/iw,ah/ih):Math.min(aw/iw,ah/ih);dw=iw*k;dh=ih*k}
   const z=item.zoom||1;dw*=z;dh*=z;
+  if(item.mw>0&&item.mh>0){dw=item.mw*ppm;dh=item.mh*ppm}
   ctx.save();ctx.beginPath();ctx.rect(pad,pad,aw,ah);ctx.clip();
   ctx.translate(W/2+(item.dx||0)*aw,H/2+(item.dy||0)*ah);ctx.scale(item.fh?-1:1,item.fv?-1:1);ctx.rotate((rot+(item.tilt||0))*Math.PI/180);
   const f=[];if(item.bri!=null&&item.bri!==100)f.push(`brightness(${item.bri}%)`);if(item.con!=null&&item.con!==100)f.push(`contrast(${item.con}%)`);if(item.sat!=null&&item.sat!==100)f.push(`saturate(${item.sat}%)`);
   if(f.length)ctx.filter=f.join(' ');
   const w0=sw90?dh:dw,h0=sw90?dw:dh;ctx.imageSmoothingQuality='high';ctx.drawImage(src,sx,sy,sw,sh,-w0/2,-h0/2,w0,h0);ctx.restore();
+  return{dw:dw/ppm,dh:dh/ppm,ar:iw/ih,aw:aw/ppm,ah:ah/ppm};
 }
 
 /* ---------- disegno ---------- */
@@ -485,8 +492,9 @@ $('#pdfBtn').onclick=async()=>{
 };
 
 /* ---------- editor foto ---------- */
-const EDK=['zoom','dx','dy','tilt','fh','fv','bri','con','sat','trim','rot'];
-let ed=null,edKey=null;
+const EDK=['zoom','dx','dy','tilt','fh','fv','bri','con','sat','trim','rot','mw','mh'];
+let ed=null,edKey=null,edLast=null;
+const uk=()=>S.unit==='cm'?10:1;
 const edCv=$('#edCv');
 function openEditor(k){const it=pages[cur][k],im=it&&images.get(it.img);if(!im)return;
   edKey=k;ed={...it};$('#edName').textContent=im.name;
@@ -501,8 +509,20 @@ function edSync(){
   for(const[k,id]of[['bri','Bri'],['con','Con'],['sat','Sat']]){$('#e'+id).value=v(k,100);$('#v'+id).textContent=v(k,100)+'%'}
   $('#eTrim').value=ed.trim==null?'g':ed.trim?'1':'0';
   $('#eFh').classList.toggle('on',!!ed.fh);$('#eFv').classList.toggle('on',!!ed.fv);
-  const im=images.get(ed.img);drawCell(edCv.getContext('2d'),edCv.width,edCv.height,edCv._ppm,ed,im.pv,im);
+  const im=images.get(ed.img);edLast=drawCell(edCv.getContext('2d'),edCv.width,edCv.height,edCv._ppm,ed,im.pv,im);
+  const man=ed.mw>0&&ed.mh>0,k=uk();
+  const R=L.rotated,dw=R?edLast.dh:edLast.dw,dh=R?edLast.dw:edLast.dh,aw=R?edLast.ah:edLast.aw,ah=R?edLast.aw:edLast.ah;
+  $('#eUnit').textContent=S.unit;$('#eMw').value=fmt(dw/k,2);$('#eMh').value=fmt(dh/k,2);
+  $('#eZoom').disabled=man;
+  $('#eSizeInfo').textContent=`${man?'Misura manuale':'Misura automatica'} · area utile ${fmt(aw/k,2)} × ${fmt(ah/k,2)} ${S.unit}${R?' (il formato è girato sul foglio)':''}`;
 }
+function setSize(which){const k=uk(),R=L.rotated;let w=num($('#eMw').value)*k,h=num($('#eMh').value)*k;
+  const ar=edLast?(R?1/edLast.ar:edLast.ar):1;
+  if($('#eLock').checked&&edLast){if(which==='w'&&w>0)h=w/ar;else if(which==='h'&&h>0)w=h*ar}
+  if(w>0&&h>0){if(R)[w,h]=[h,w];ed.mw=+w.toFixed(2);ed.mh=+h.toFixed(2)}edSync()}
+$('#eMw').addEventListener('change',()=>setSize('w'));$('#eMh').addEventListener('change',()=>setSize('h'));
+$('#eFill').onclick=()=>{if(edLast){ed.mw=+edLast.aw.toFixed(2);ed.mh=+edLast.ah.toFixed(2)}edSync()};
+$('#eAutoSize').onclick=()=>{delete ed.mw;delete ed.mh;edSync()};
 $('#eZoom').oninput=e=>{ed.zoom=e.target.value/100;edSync()};
 $('#eTilt').oninput=e=>{ed.tilt=+e.target.value;edSync()};
 $('#eBri').oninput=e=>{ed.bri=+e.target.value;edSync()};
@@ -522,7 +542,7 @@ let drag=null;
 edCv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,dx:ed.dx||0,dy:ed.dy||0};edCv.setPointerCapture(e.pointerId)});
 edCv.addEventListener('pointermove',e=>{if(!drag)return;const r=edCv.getBoundingClientRect();ed.dx=drag.dx+(e.clientX-drag.x)/r.width;ed.dy=drag.dy+(e.clientY-drag.y)/r.height;edSync()});
 edCv.addEventListener('pointerup',()=>{drag=null});
-edCv.addEventListener('wheel',e=>{e.preventDefault();ed.zoom=Math.min(4,Math.max(.2,(ed.zoom||1)*(e.deltaY<0?1.06:1/1.06)));edSync()},{passive:false});
+edCv.addEventListener('wheel',e=>{e.preventDefault();if(ed.mw>0&&ed.mh>0){const f=e.deltaY<0?1.03:1/1.03;ed.mw=+(ed.mw*f).toFixed(2);ed.mh=+(ed.mh*f).toFixed(2);edSync();return}ed.zoom=Math.min(4,Math.max(.2,(ed.zoom||1)*(e.deltaY<0?1.06:1/1.06)));edSync()},{passive:false});
 $('#sEdit').onclick=()=>{if(sel)openEditor(sel)};
 sheetEl.addEventListener('dblclick',e=>{const c=e.target.closest('.cell');if(c&&!editMode&&pages[cur][c.dataset.key]){sel=c.dataset.key;markSel();openEditor(sel)}});
 function markSel(){sheetEl.querySelectorAll('.cell.sel').forEach(x=>x.classList.remove('sel'));if(sel){const c=sheetEl.querySelector(`.cell[data-key="${sel}"]`);if(c)c.classList.add('sel')}updateSel()}
