@@ -115,6 +115,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
     <div class="row"><div class="f"><label for="fit">Adattamento</label>
       <select id="fit"><option value="contain">Adatta (intera, senza tagli)</option><option value="cover">Riempi (taglia l'eccesso)</option><option value="stretch">Stira (deforma)</option></select></div></div>
     <label class="chk"><input type="checkbox" id="autorot"> Ruota in automatico se il verso non coincide</label>
+    <button class="btn w100" id="sizeAllBtn" style="margin-bottom:10px">Misura interna per tutte le foto…</button>
     <div class="row"><button class="btn" id="clearPage" style="flex:1">Svuota foglio</button><button class="btn" id="clearAll" style="flex:1">Svuota tutto</button></div>
 
     <div class="selbox" id="selbox">
@@ -193,6 +194,23 @@ main{display:flex;flex-direction:column;min-height:0}
   <button class="btn" data-a="empty">Riempi le caselle vuote<small>Nel foglio corrente</small></button>
   <button class="btn" data-a="all">Applica a tutti<small>Tutte le caselle del foglio, anche quelle già piene</small></button>
   <button class="btn" data-a="cancel">Annulla</button>
+</div></div>
+<div class="ovl" id="sizeOvl"><div class="dlg">
+  <h2>Misura interna</h2>
+  <p id="sizeTxt"></p>
+  <div class="f" style="margin-bottom:10px"><label for="szMode">Come metto le foto nella casella</label>
+    <select id="szMode">
+      <option value="auto">Automatica (come da impostazioni)</option>
+      <option value="fill">Uguale alla casella (riempie, può deformare)</option>
+      <option value="box">Dentro una misura, senza deformare</option>
+      <option value="exact">Misura esatta (può deformare)</option>
+    </select></div>
+  <div id="szDims" class="row">
+    <div class="f"><label for="szW">Larghezza <span class="szU"></span></label><input id="szW" type="text" inputmode="decimal"></div>
+    <div class="f"><label for="szH">Altezza <span class="szU"></span></label><input id="szH" type="text" inputmode="decimal"></div>
+  </div>
+  <p class="conv" id="szInfo"></p>
+  <div class="edfoot"><button class="btn" id="szCancel">Annulla</button><button class="btn pri" id="szOk">Conferma</button></div>
 </div></div>
 <div class="ovl" id="busyOvl"><div class="dlg"><h2 id="busyT">Elaboro…</h2><p id="busyP"></p><div class="bar"><i id="busyBar"></i></div></div></div>
 
@@ -352,6 +370,7 @@ function drawCell(ctx,W,H,ppm,item,src,im){
   const sw90=rot%180!==0,iw=sw90?sh:sw,ih=sw90?sw:sh;let dw,dh;
   if(S.fit==='stretch'){dw=aw;dh=ah}else{const k=S.fit==='cover'?Math.max(aw/iw,ah/ih):Math.min(aw/iw,ah/ih);dw=iw*k;dh=ih*k}
   const z=item.zoom||1;dw*=z;dh*=z;
+  if(item.bw>0&&item.bh>0){const kb=Math.min(item.bw*ppm/iw,item.bh*ppm/ih);dw=iw*kb;dh=ih*kb}
   if(item.mw>0&&item.mh>0){dw=item.mw*ppm;dh=item.mh*ppm}
   ctx.save();ctx.beginPath();ctx.rect(pad,pad,aw,ah);ctx.clip();
   ctx.translate(W/2+(item.dx||0)*aw,H/2+(item.dy||0)*ah);ctx.scale(item.fh?-1:1,item.fv?-1:1);ctx.rotate((rot+(item.tilt||0))*Math.PI/180);
@@ -451,12 +470,14 @@ async function handleFiles(files,key){
     else for(const k of keys)p[k]={img:id,rot:0};
     render();return;
   }
+  const sz=await askSize(`Hai scelto ${files.length} foto. Scegli la misura interna da usare per tutte.`);
+  if(!sz)return;
   const ids=[],bad=[];
   for(let i=0;i<files.length;i++){busy('Carico le foto…',`${i+1} di ${files.length} · ${files[i].name}`,(i+1)/files.length);
     try{ids.push(await loadFile(files[i]))}catch(err){bad.push(files[i].name)}}
   busyOff();
   let p=cur,k=key?Math.max(0,keys.indexOf(key)):0;
-  for(const id of ids){for(;;){if(!pages[p])pages[p]={};if(k>=keys.length){p++;k=0;continue}if(!pages[p][keys[k]]){pages[p][keys[k]]={img:id,rot:0};k++;break}k++}}
+  for(const id of ids){for(;;){if(!pages[p])pages[p]={};if(k>=keys.length){p++;k=0;continue}if(!pages[p][keys[k]]){pages[p][keys[k]]={img:id,rot:0,...sz};k++;break}k++}}
   alertMsg(`${ids.length} foto caricate${pages.length>1?` su ${pages.length} fogli`:''}.${bad.length?' Non lette: '+bad.join(', '):''}`);
   render();
 }
@@ -491,8 +512,32 @@ $('#pdfBtn').onclick=async()=>{
   $('#pdfBtn').disabled=false;
 };
 
+/* ---------- misura interna per più foto ---------- */
+function askSize(txt){return new Promise(res=>{
+  const l=layout(),R=l.rotated,k=S.unit==='cm'?10:1,pd=S.trim?S.pad:0;
+  const aw=(R?l.ih:l.iw)-2*pd,ah=(R?l.iw:l.ih)-2*pd;
+  $('#sizeTxt').textContent=txt;document.querySelectorAll('.szU').forEach(x=>x.textContent='('+S.unit+')');
+  $('#szMode').value='auto';$('#szW').value=fmt(aw/k,2);$('#szH').value=fmt(ah/k,2);
+  const upd=()=>{const m=$('#szMode').value;$('#szDims').style.display=m==='auto'||m==='fill'?'none':'';
+    $('#szInfo').textContent=({auto:'Ogni foto si adatta alla casella come da impostazioni.',fill:`Ogni foto prende ${fmt(aw/k,2)} × ${fmt(ah/k,2)} ${S.unit}, cioè tutta la casella tolto il contorno.`,box:'Ogni foto entra in questa misura mantenendo le sue proporzioni.',exact:'Ogni foto prende esattamente questa misura, anche se si deforma.'})[m]};
+  $('#szMode').onchange=upd;upd();
+  const o=$('#sizeOvl');o.classList.add('show');
+  const done=v=>{o.classList.remove('show');res(v)};
+  $('#szCancel').onclick=()=>done(null);
+  $('#szOk').onclick=()=>{const m=$('#szMode').value;if(m==='auto')return done({});
+    let w=m==='fill'?aw:num($('#szW').value)*k,h=m==='fill'?ah:num($('#szH').value)*k;
+    if(!(w>0&&h>0)){$('#szInfo').textContent='Scrivi larghezza e altezza.';return}
+    if(R)[w,h]=[h,w];w=+w.toFixed(2);h=+h.toFixed(2);
+    done(m==='box'?{bw:w,bh:h}:{mw:w,mh:h})};
+})}
+$('#sizeAllBtn').onclick=async()=>{const n=pages.reduce((a,p)=>a+Object.keys(p).length,0);
+  if(!n){alertMsg('Prima carica qualche foto.');return}
+  const sz=await askSize(`Cambia la misura interna di tutte le foto già caricate (${n} caselle).`);if(!sz)return;
+  for(const p of pages)for(const k in p){const it=p[k];delete it.mw;delete it.mh;delete it.bw;delete it.bh;Object.assign(it,sz)}
+  render()};
+
 /* ---------- editor foto ---------- */
-const EDK=['zoom','dx','dy','tilt','fh','fv','bri','con','sat','trim','rot','mw','mh'];
+const EDK=['zoom','dx','dy','tilt','fh','fv','bri','con','sat','trim','rot','mw','mh','bw','bh'];
 let ed=null,edKey=null,edLast=null;
 const uk=()=>S.unit==='cm'?10:1;
 const edCv=$('#edCv');
@@ -510,7 +555,7 @@ function edSync(){
   $('#eTrim').value=ed.trim==null?'g':ed.trim?'1':'0';
   $('#eFh').classList.toggle('on',!!ed.fh);$('#eFv').classList.toggle('on',!!ed.fv);
   const im=images.get(ed.img);edLast=drawCell(edCv.getContext('2d'),edCv.width,edCv.height,edCv._ppm,ed,im.pv,im);
-  const man=ed.mw>0&&ed.mh>0,k=uk();
+  const man=(ed.mw>0&&ed.mh>0)||(ed.bw>0&&ed.bh>0),k=uk();
   const R=L.rotated,dw=R?edLast.dh:edLast.dw,dh=R?edLast.dw:edLast.dh,aw=R?edLast.ah:edLast.aw,ah=R?edLast.aw:edLast.ah;
   $('#eUnit').textContent=S.unit;$('#eMw').value=fmt(dw/k,2);$('#eMh').value=fmt(dh/k,2);
   $('#eZoom').disabled=man;
@@ -519,10 +564,10 @@ function edSync(){
 function setSize(which){const k=uk(),R=L.rotated;let w=num($('#eMw').value)*k,h=num($('#eMh').value)*k;
   const ar=edLast?(R?1/edLast.ar:edLast.ar):1;
   if($('#eLock').checked&&edLast){if(which==='w'&&w>0)h=w/ar;else if(which==='h'&&h>0)w=h*ar}
-  if(w>0&&h>0){if(R)[w,h]=[h,w];ed.mw=+w.toFixed(2);ed.mh=+h.toFixed(2)}edSync()}
+  if(w>0&&h>0){if(R)[w,h]=[h,w];ed.mw=+w.toFixed(2);ed.mh=+h.toFixed(2);delete ed.bw;delete ed.bh}edSync()}
 $('#eMw').addEventListener('change',()=>setSize('w'));$('#eMh').addEventListener('change',()=>setSize('h'));
-$('#eFill').onclick=()=>{if(edLast){ed.mw=+edLast.aw.toFixed(2);ed.mh=+edLast.ah.toFixed(2)}edSync()};
-$('#eAutoSize').onclick=()=>{delete ed.mw;delete ed.mh;edSync()};
+$('#eFill').onclick=()=>{if(edLast){ed.mw=+edLast.aw.toFixed(2);ed.mh=+edLast.ah.toFixed(2);delete ed.bw;delete ed.bh}edSync()};
+$('#eAutoSize').onclick=()=>{delete ed.mw;delete ed.mh;delete ed.bw;delete ed.bh;edSync()};
 $('#eZoom').oninput=e=>{ed.zoom=e.target.value/100;edSync()};
 $('#eTilt').oninput=e=>{ed.tilt=+e.target.value;edSync()};
 $('#eBri').oninput=e=>{ed.bri=+e.target.value;edSync()};
