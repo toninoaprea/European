@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Impaginatore fogli</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: banco di lavoro di una copisteria, preciso e pratico
+   IDEA: il tappetino da taglio verde con la griglia, su cui si appoggia il foglio
+   PICTURE: il foglio stesso, a scala, con le caselle e i segni di taglio
+   COLOUR and TYPE: verde tappetino #1f5a4a, bianco carta, accento arancio cutter #ff7a1a; Archivo + Inter
+   LAYOUT: pannello comandi a sinistra, foglio grande a destra; sotto 860px il foglio va sopra */
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f2,#14181a);--panel:light-dark(#fff,#1c2124);--ink:light-dark(#15191b,#e8ecec);--mute:light-dark(#5d6669,#9aa5a8);--line:light-dark(#dfe3e2,#2e3639);--mat:#1f5a4a;--mat2:#2b7360;--acc:#ff7a1a;--soft:light-dark(#eef1f0,#242b2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+h1,h2{font-family:Archivo,Inter,sans-serif;margin:0}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:340px minmax(0,1fr);height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 18px 40px}
+aside h1{font-size:24px;line-height:1.1;margin-bottom:4px}
+.nav{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px}
+.nav a{flex:1;text-align:center;padding:9px 0;text-decoration:none;color:var(--ink);font-weight:500;font-size:14px}
+.nav a.on{background:var(--mat);color:#fff}
+.sub{color:var(--mute);font-size:13px;margin:0 0 14px}
+.sec{border-top:1px solid var(--line);padding:14px 0 6px}
+.sec h2{font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;gap:8px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap}
+.f{display:flex;flex-direction:column;gap:3px;flex:1 1 0}
+.f label,.lbl{font-size:13px;color:var(--mute)}
+input[type=text],input[type=number],select{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;height:40px}
+.seg button{flex:1;border:0;background:transparent;padding:0 12px;cursor:pointer;font-size:14px}
+.seg button.on{background:var(--mat);color:#fff}
+.btn{height:40px;border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:0 12px;cursor:pointer;font-size:14px;font-weight:500}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#1a0d00;font-weight:600}
+.btn.on{background:var(--mat);border-color:var(--mat);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.w100{width:100%}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:8px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--mat)}
+.conv{font-size:13px;color:var(--mute);margin:-4px 0 10px}
+.count{font-family:Archivo,sans-serif;font-size:34px;line-height:1;color:var(--mat2)}
+.warn{color:#d43a2a;font-size:13px;margin:4px 0 8px}
+.selbox{background:var(--soft);border-radius:10px;padding:10px;display:none}
+.selbox.show{display:block}
+.selbox .nm{font-size:13px;word-break:break-all;margin-bottom:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+</style>
+<div class="app">
+<aside>
+  <nav class="nav"><a href="index.html" class="on">Biglietti</a><a href="libri.html">Libri</a></nav>
+  <h1>Impaginatore</h1>
+  <p class="sub">Imposta foglio e formato, poi trascina le foto sulle caselle.</p>
+
+  <div class="sec">
+    <h2>Foglio</h2>
+    <div class="row"><div class="f"><label for="sheetSel">Formato</label><select id="sheetSel"></select></div></div>
+    <div class="row" id="customSheet" hidden>
+      <div class="f"><label for="cw">Larghezza mm</label><input id="cw" type="text" inputmode="decimal"></div>
+      <div class="f"><label for="ch">Altezza mm</label><input id="ch" type="text" inputmode="decimal"></div>
+    </div>
+    <div class="row">
+      <div class="seg" style="flex:1"><button id="oPor">Verticale</button><button id="oLan">Orizzontale</button></div>
+      <button class="btn" id="bestBtn" title="Prova verticale e orizzontale e tiene quello che ne contiene di più">Il migliore</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>Formato elemento</h2>
+    <div class="row"><div class="f"><label for="preset">Modello</label><select id="preset"></select></div></div>
+    <div class="row">
+      <div class="f"><label for="iw">Larghezza</label><input id="iw" type="text" inputmode="decimal"></div>
+      <div class="f"><label for="ih">Altezza</label><input id="ih" type="text" inputmode="decimal"></div>
+      <div class="seg" style="flex:0 0 92px"><button id="uCm">cm</button><button id="uMm">mm</button></div>
+    </div>
+    <p class="conv" id="conv"></p>
+  </div>
+
+  <div class="sec">
+    <h2>Schema <span class="count" id="count">0</span></h2>
+    <p class="conv" id="info" style="margin-top:-6px"></p>
+    <div class="row">
+      <div class="f"><label for="mg">Margine foglio mm</label><input id="mg" type="text" inputmode="decimal"></div>
+      <div class="f"><label for="gp">Spazio tra elementi mm</label><input id="gp" type="text" inputmode="decimal"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="auto"> Calcolo automatico righe e colonne</label>
+    <div class="row">
+      <div class="f"><label for="rows">Righe</label><input id="rows" type="number" min="1" max="60"></div>
+      <div class="f"><label for="cols">Colonne</label><input id="cols" type="number" min="1" max="60"></div>
+    </div>
+    <div class="warn" id="over" hidden>Lo schema esce dal foglio: riduci righe, colonne o spazi.</div>
+    <div class="row">
+      <button class="btn" id="editBtn" style="flex:1">Modifica caselle</button>
+      <button class="btn" id="resetOff" title="Riattiva tutte le caselle escluse">Riattiva tutte</button>
+    </div>
+    <p class="conv" id="editHint" hidden>Modalità modifica: clicca una casella per escluderla o riattivarla.</p>
+  </div>
+
+  <div class="sec">
+    <h2>Foto</h2>
+    <button class="btn pri w100" id="importBtn">Importa foto…</button>
+    <p class="conv" style="margin-top:6px">Più foto insieme: una per casella, in ordine di nome. Se non entrano si crea un altro foglio.</p>
+    <label class="chk"><input type="checkbox" id="trim"> Ritaglia sul disegno (toglie i bordi vuoti)</label>
+    <div class="row">
+      <div class="f"><label for="pad">Contorno mm</label><input id="pad" type="text" inputmode="decimal"></div>
+      <div class="f"><label for="sens">Sensibilità ritaglio</label><input id="sens" type="number" min="5" max="120" step="5"></div>
+    </div>
+    <div class="row"><div class="f"><label for="fit">Adattamento</label>
+      <select id="fit"><option value="contain">Adatta (intera, senza tagli)</option><option value="cover">Riempi (taglia l'eccesso)</option><option value="stretch">Stira (deforma)</option></select></div></div>
+    <label class="chk"><input type="checkbox" id="autorot"> Ruota in automatico se il verso non coincide</label>
+    <button class="btn w100" id="sizeAllBtn" style="margin-bottom:10px">Misura interna per tutte le foto…</button>
+    <div class="row"><button class="btn" id="clearPage" style="flex:1">Svuota foglio</button><button class="btn" id="clearAll" style="flex:1">Svuota tutto</button></div>
+
+    <div class="selbox" id="selbox">
+      <div class="lbl">Casella selezionata</div>
+      <div class="nm" id="selName"></div>
+      <button class="btn pri w100" id="sEdit" style="margin-bottom:6px">Modifica foto…</button>
+      <div class="grid2">
+        <button class="btn" id="sReplace">Sostituisci</button>
+        <button class="btn" id="sRotate">Ruota 90°</button>
+        <button class="btn" id="sAll">Applica a tutti</button>
+        <button class="btn" id="sDel">Rimuovi</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>Esporta</h2>
+    <label class="chk"><input type="checkbox" id="marks"> Segni di taglio</label>
+    <div class="row"><div class="f"><label for="dpi">Risoluzione</label>
+      <select id="dpi"><option value="200">200 dpi (leggero)</option><option value="300">300 dpi (stampa)</option><option value="400">400 dpi</option></select></div></div>
+    <button class="btn pri w100" id="pdfBtn">Scarica PDF a misura reale</button>
+    <p class="conv" id="pdfMsg" style="margin-top:6px"></p>
+  </div>
+</aside>
+<style>
+main{display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;gap:6px;padding:10px 14px;overflow-x:auto;border-bottom:1px solid var(--line);background:var(--panel);align-items:center}
+.tab{flex:none;height:36px;border:1px solid var(--line);border-radius:18px;padding:0 6px 0 14px;display:flex;align-items:center;gap:6px;cursor:pointer;background:var(--bg);font-size:14px}
+.tab.on{background:var(--mat);border-color:var(--mat);color:#fff}
+.tab .x{border:0;background:transparent;width:24px;height:24px;border-radius:12px;cursor:pointer;opacity:.7}
+.tab .x:hover{opacity:1;background:rgba(0,0,0,.15)}
+.tab.add{padding:0 14px;font-weight:600}
+#stage{flex:1;position:relative;overflow:auto;background-color:var(--mat);
+ background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.14) 1px,transparent 1px);
+ background-size:20px 20px,20px 20px,100px 100px,100px 100px;display:grid;place-items:center;padding:24px}
+#stage.drag{box-shadow:inset 0 0 0 4px var(--acc)}
+#sheet{position:relative;background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.2),0 18px 40px rgba(0,0,0,.35);flex:none}
+.mguide{position:absolute;border:1px dashed rgba(31,90,74,.35);pointer-events:none}
+.marks{position:absolute;inset:0;pointer-events:none}
+.cell{position:absolute;background:#fff;outline:1px solid #b9c4c1;display:grid;place-items:center;cursor:pointer;overflow:hidden;transition:outline-color .12s}
+.cell:hover{outline:2px solid var(--acc);z-index:2}
+.cell .plus{color:#9fb0ab;font-family:Archivo,sans-serif;font-weight:500;pointer-events:none}
+.cell canvas{width:100%;height:100%;display:block;pointer-events:none}
+.cell.full{outline-color:#dfe5e3}
+.cell.sel{outline:3px solid var(--acc);z-index:3}
+.cell.off{background:repeating-linear-gradient(45deg,#eef1f0 0 6px,#dfe5e3 6px 12px);outline-style:dashed}
+.cell.off canvas{opacity:.25}
+.cell.drop{outline:3px solid var(--acc);z-index:3;background:#fff4ea}
+.label{position:absolute;left:0;top:-22px;font-size:12px;color:#dcefe8;white-space:nowrap}
+.foot{padding:8px 14px;font-size:13px;color:var(--mute);background:var(--panel);border-top:1px solid var(--line)}
+@media(max-width:860px){body{overflow:auto}.app{grid-template-columns:1fr;height:auto}main{order:-1;height:70vh}aside{border-right:0}}
+</style>
+<main>
+  <div class="tabs" id="tabs"></div>
+  <div id="stage"><div id="sheet"></div></div>
+  <div class="foot" id="foot">Clic su una casella vuota per caricare una foto, oppure trascinale. Trascina una foto su un'altra casella per scambiarle.</div>
+</main>
+</div>
+
+<style>
+.ovl{position:fixed;inset:0;background:rgba(10,20,18,.55);display:none;place-items:center;z-index:50;padding:16px}
+.ovl.show{display:grid}
+.dlg{background:var(--panel);border-radius:14px;padding:20px;width:min(420px,100%);box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.dlg h2{font-size:20px;margin-bottom:6px}
+.dlg p{color:var(--mute);margin:0 0 14px;font-size:14px}
+.dlg .btn{width:100%;margin-bottom:8px;text-align:left;height:auto;padding:10px 12px}
+.dlg .btn small{display:block;color:var(--mute);font-weight:400}
+.dlg .btn.pri small{color:#4a2a00}
+.bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:var(--acc);width:0}
+</style>
+<div class="ovl" id="askOvl"><div class="dlg">
+  <h2>Dove la metto?</h2>
+  <p id="askName"></p>
+  <button class="btn pri" data-a="one">Solo questa casella<small>Le altre restano come sono</small></button>
+  <button class="btn" data-a="empty">Riempi le caselle vuote<small>Nel foglio corrente</small></button>
+  <button class="btn" data-a="all">Applica a tutti<small>Tutte le caselle del foglio, anche quelle già piene</small></button>
+  <button class="btn" data-a="cancel">Annulla</button>
+</div></div>
+<div class="ovl" id="sizeOvl"><div class="dlg">
+  <h2>Misura interna</h2>
+  <p id="sizeTxt"></p>
+  <div class="f" style="margin-bottom:10px"><label for="szMode">Come metto le foto nella casella</label>
+    <select id="szMode">
+      <option value="auto">Automatica (come da impostazioni)</option>
+      <option value="fill">Uguale alla casella (riempie, può deformare)</option>
+      <option value="box">Dentro una misura, senza deformare</option>
+      <option value="exact">Misura esatta (può deformare)</option>
+    </select></div>
+  <div id="szDims" class="row">
+    <div class="f"><label for="szW">Larghezza <span class="szU"></span></label><input id="szW" type="text" inputmode="decimal"></div>
+    <div class="f"><label for="szH">Altezza <span class="szU"></span></label><input id="szH" type="text" inputmode="decimal"></div>
+  </div>
+  <p class="conv" id="szInfo"></p>
+  <div class="edfoot"><button class="btn" id="szCancel">Annulla</button><button class="btn pri" id="szOk">Conferma</button></div>
+</div></div>
+<div class="ovl" id="busyOvl"><div class="dlg"><h2 id="busyT">Elaboro…</h2><p id="busyP"></p><div class="bar"><i id="busyBar"></i></div></div></div>
+
+<style>
+.ed{background:var(--panel);border-radius:14px;width:min(900px,100%);max-height:calc(100vh - 32px);overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 280px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.edview{background:var(--mat);display:grid;place-items:center;padding:24px;min-height:320px;
+ background-image:linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px);background-size:20px 20px}
+#edCv{background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:grab;touch-action:none;max-width:100%}
+#edCv:active{cursor:grabbing}
+.edside{padding:18px;display:flex;flex-direction:column;gap:10px}
+.edside h2{font-size:18px}
+.sl{display:flex;flex-direction:column;gap:2px}
+.sl div{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.sl input{width:100%;accent-color:var(--mat);height:28px}
+.edfoot{display:flex;gap:8px;margin-top:auto;padding-top:6px}
+.edfoot .btn{flex:1}
+@media(max-width:700px){.ed{grid-template-columns:1fr}}
+</style>
+<div class="ovl" id="edOvl"><div class="ed" role="dialog" aria-label="Modifica foto">
+  <div class="edview"><canvas id="edCv"></canvas></div>
+  <div class="edside">
+    <h2>Modifica foto</h2>
+    <p class="conv" id="edName" style="margin:0;word-break:break-all"></p>
+    <p class="conv" style="margin:0">Trascina la foto per spostarla, rotellina per lo zoom.</p>
+    <div class="sl"><div><span>Zoom</span><span id="vZoom"></span></div><input type="range" id="eZoom" min="20" max="400" step="1"></div>
+    <div class="f"><label for="eMw">Misura foto (<span id="eUnit"></span>) — larghezza × altezza</label>
+      <div style="display:flex;gap:6px;align-items:center"><input id="eMw" type="text" inputmode="decimal" aria-label="Larghezza foto"><span>×</span><input id="eMh" type="text" inputmode="decimal" aria-label="Altezza foto"></div></div>
+    <label class="chk" style="margin:0"><input type="checkbox" id="eLock" checked> Mantieni proporzioni</label>
+    <div class="grid2"><button class="btn" id="eFill">Uguale alla casella</button><button class="btn" id="eAutoSize">Automatica</button></div>
+    <p class="conv" id="eSizeInfo" style="margin:0"></p>
+    <div class="sl"><div><span>Raddrizza</span><span id="vTilt"></span></div><input type="range" id="eTilt" min="-20" max="20" step="0.5"></div>
+    <div class="grid2">
+      <button class="btn" id="eRot">Ruota 90°</button><button class="btn" id="eCenter">Centra</button>
+      <button class="btn" id="eFh">Specchia ↔</button><button class="btn" id="eFv">Specchia ↕</button>
+    </div>
+    <div class="sl"><div><span>Luminosità</span><span id="vBri"></span></div><input type="range" id="eBri" min="30" max="200" step="1"></div>
+    <div class="sl"><div><span>Contrasto</span><span id="vCon"></span></div><input type="range" id="eCon" min="30" max="200" step="1"></div>
+    <div class="sl"><div><span>Saturazione</span><span id="vSat"></span></div><input type="range" id="eSat" min="0" max="200" step="1"></div>
+    <div class="f"><label for="eTrim">Ritaglio sul disegno</label>
+      <select id="eTrim"><option value="g">Come impostazione generale</option><option value="1">Sì, per questa foto</option><option value="0">No, per questa foto</option></select></div>
+    <label class="chk"><input type="checkbox" id="eAllSame" checked> Applica a tutte le caselle con questa foto</label>
+    <button class="btn" id="eReset">Ripristina originale</button>
+    <div class="edfoot"><button class="btn" id="eCancel">Annulla</button><button class="btn pri" id="eOk">Applica</button></div>
+  </div>
+</div></div>
+
+<input type="file" id="fileIn" accept="image/*" multiple hidden>
+<input type="file" id="fileOne" accept="image/*" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const SHEETS=[['A6',105,148],['A5',148,210],['A4',210,297],['A3',297,420],['SRA4',225,320],['SRA3',320,450],['A3+',329,483],['33 × 48',330,480],['Letter',215.9,279.4],['Legal',215.9,355.6],['Tabloid',279.4,431.8],['Personalizzato',0,0]];
+const PRESETS=[['Biglietto da visita 8,5 × 5,5',85,55],['Biglietto 9 × 5',90,50],['Biglietto quadrato 6,5 × 6,5',65,65],['Cartolina A6 14,8 × 10,5',148,105],['Flyer A5 21 × 14,8',210,148],['Segnalibro 5 × 15',50,150],['Etichetta 10 × 7',100,70],['Adesivo 5 × 5',50,50],['Personalizzato',0,0]];
+const DEF={sheet:'SRA3',cw:320,ch:450,land:true,unit:'cm',iw:85,ih:55,margin:5,gap:3,auto:true,rows:5,cols:5,trim:true,pad:0.3,sens:40,fit:'contain',autorot:true,marks:true,dpi:300};
+let S={...DEF};
+try{const s=JSON.parse(localStorage.getItem('impaginatore-v1')||'null');if(s)S={...DEF,...s}}catch(e){}
+const save=()=>{try{localStorage.setItem('impaginatore-v1',JSON.stringify(S))}catch(e){}};
+
+let disabled=new Set(), pages=[{}], cur=0, sel=null, editMode=false, L=null, SC=1, seq=0, pendingKey=null;
+const images=new Map();
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:NaN};
+const fmt=(n,d=2)=>(+n.toFixed(d)).toString().replace('.',',');
+
+/* ---------- controlli ---------- */
+$('#sheetSel').innerHTML=SHEETS.map(([n,w,h])=>`<option value="${n}">${n}${w?` — ${fmt(w,1)} × ${fmt(h,1)} mm`:''}</option>`).join('');
+$('#preset').innerHTML=PRESETS.map(([n],i)=>`<option value="${i}">${n}</option>`).join('');
+function syncUI(){
+  $('#sheetSel').value=S.sheet;$('#customSheet').hidden=S.sheet!=='Personalizzato';
+  $('#cw').value=fmt(S.cw,1);$('#ch').value=fmt(S.ch,1);
+  $('#oPor').classList.toggle('on',!S.land);$('#oLan').classList.toggle('on',S.land);
+  $('#uCm').classList.toggle('on',S.unit==='cm');$('#uMm').classList.toggle('on',S.unit==='mm');
+  const k=S.unit==='cm'?10:1;$('#iw').value=fmt(S.iw/k,2);$('#ih').value=fmt(S.ih/k,2);
+  const p=PRESETS.findIndex(([n,w,h])=>w&&((w===S.iw&&h===S.ih)||(w===S.ih&&h===S.iw)));$('#preset').value=p<0?PRESETS.length-1:p;
+  $('#mg').value=fmt(S.margin,1);$('#gp').value=fmt(S.gap,1);$('#auto').checked=S.auto;
+  $('#trim').checked=S.trim;$('#pad').value=fmt(S.pad,2);$('#sens').value=S.sens;$('#fit').value=S.fit;$('#autorot').checked=S.autorot;
+  $('#marks').checked=S.marks;$('#dpi').value=S.dpi;
+}
+const bindNum=(id,key,min=0,mul=1)=>$(id).addEventListener('change',e=>{const n=num(e.target.value);if(!isNaN(n)&&n>=min){S[key]=n*mul()}syncUI();render()});
+$('#sheetSel').onchange=e=>{S.sheet=e.target.value;syncUI();render()};
+bindNum('#cw','cw',10,()=>1);bindNum('#ch','ch',10,()=>1);
+bindNum('#iw','iw',1,()=>S.unit==='cm'?10:1);bindNum('#ih','ih',1,()=>S.unit==='cm'?10:1);
+bindNum('#mg','margin',0,()=>1);bindNum('#gp','gap',0,()=>1);bindNum('#pad','pad',0,()=>1);
+$('#oPor').onclick=()=>{S.land=false;syncUI();render()};$('#oLan').onclick=()=>{S.land=true;syncUI();render()};
+$('#uCm').onclick=()=>{S.unit='cm';syncUI();render()};$('#uMm').onclick=()=>{S.unit='mm';syncUI();render()};
+$('#preset').onchange=e=>{const p=PRESETS[+e.target.value];if(p[1]){S.iw=p[1];S.ih=p[2]}syncUI();render()};
+$('#bestBtn').onclick=()=>{if(!S.auto){S.auto=true}const a={...S,land:false},b={...S,land:true};S.land=calc(b).n>=calc(a).n;syncUI();render()};
+$('#auto').onchange=e=>{if(!e.target.checked){const l=layout();S.rows=l.rows;S.cols=l.cols;if(l.rotated){[S.iw,S.ih]=[S.ih,S.iw]}}S.auto=e.target.checked;syncUI();render()};
+['#rows','#cols'].forEach(id=>$(id).addEventListener('change',e=>{const n=Math.round(num(e.target.value));if(n>=1&&n<=60){S[id.slice(1)]=n;S.auto=false}syncUI();render()}));
+$('#trim').onchange=e=>{S.trim=e.target.checked;render()};
+$('#sens').onchange=e=>{const n=num(e.target.value);if(n>0){S.sens=n;for(const im of images.values())im.bbox=detectBBox(im.pv,S.sens)}render()};
+$('#fit').onchange=e=>{S.fit=e.target.value;render()};
+$('#autorot').onchange=e=>{S.autorot=e.target.checked;render()};
+$('#marks').onchange=e=>{S.marks=e.target.checked;render()};
+$('#dpi').onchange=e=>{S.dpi=+e.target.value;save()};
+$('#editBtn').onclick=()=>{editMode=!editMode;sel=null;render()};
+$('#resetOff').onclick=()=>{disabled.clear();render()};
+$('#clearPage').onclick=()=>{pages[cur]={};sel=null;render()};
+$('#clearAll').onclick=()=>{pages=[{}];cur=0;sel=null;images.clear();render()};
+
+/* ---------- calcolo schema ---------- */
+function sheetDims(s=S){let w,h;if(s.sheet==='Personalizzato'){w=s.cw;h=s.ch}else{const r=SHEETS.find(x=>x[0]===s.sheet)||SHEETS[5];w=r[1];h=r[2]}
+  if(s.land?w<h:w>h)[w,h]=[h,w];return{w,h}}
+const fitN=(a,i,g)=>Math.max(0,Math.floor((a+g)/(i+g)+1e-9));
+function calc(s){const{w,h}=sheetDims(s);const aw=w-2*s.margin,ah=h-2*s.margin;
+  const A={cols:fitN(aw,s.iw,s.gap),rows:fitN(ah,s.ih,s.gap),iw:s.iw,ih:s.ih,rotated:false};
+  const B={cols:fitN(aw,s.ih,s.gap),rows:fitN(ah,s.iw,s.gap),iw:s.ih,ih:s.iw,rotated:true};
+  const r=B.cols*B.rows>A.cols*A.rows?B:A;r.n=r.cols*r.rows;return r}
+function layout(){
+  const{w,h}=sheetDims();let r;
+  if(S.auto)r=calc(S);else r={cols:S.cols,rows:S.rows,iw:S.iw,ih:S.ih,rotated:false};
+  const{iw,ih,rows,cols}=r;
+  const gw=cols*iw+Math.max(0,cols-1)*S.gap,gh=rows*ih+Math.max(0,rows-1)*S.gap;
+  const ox=(w-gw)/2,oy=(h-gh)/2,cells=[];
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)cells.push({key:y+'-'+x,x:ox+x*(iw+S.gap),y:oy+y*(ih+S.gap),w:iw,h:ih});
+  return{w,h,iw,ih,rows,cols,cells,rotated:r.rotated,ox,oy,gw,gh,over:gw>w-2*S.margin+1e-6||gh>h-2*S.margin+1e-6};
+}
+const activeKeys=()=>L.cells.filter(c=>!disabled.has(c.key)).map(c=>c.key);
+
+/* ---------- immagini ---------- */
+async function decode(file){
+  try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){}
+  return await new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('Formato non leggibile'));im.src=u});
+}
+const dims=s=>[s.naturalWidth||s.width,s.naturalHeight||s.height];
+function detectBBox(c,tol){
+  const w=c.width,h=c.height,d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+  const at=(x,y)=>{const i=(y*w+x)*4;return[d[i],d[i+1],d[i+2],d[i+3]]};
+  const cs=[at(0,0),at(w-1,0),at(0,h-1),at(w-1,h-1)];
+  const df=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[2]-b[2]),Math.abs(a[3]-b[3]));
+  let bg=cs[0],best=-1;for(const a of cs){const n=cs.filter(b=>df(a,b)<tol).length;if(n>best){best=n;bg=a}}
+  const tr=bg[3]<30,cc=new Uint32Array(w),rc=new Uint32Array(h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,a=d[i+3];let on;
+    if(tr)on=a>30;else on=a>30&&Math.max(Math.abs(d[i]-bg[0]),Math.abs(d[i+1]-bg[1]),Math.abs(d[i+2]-bg[2]))>tol;
+    if(on){cc[x]++;rc[y]++}}
+  const tc=Math.max(1,Math.round(h*0.003)),trr=Math.max(1,Math.round(w*0.003));
+  let x0=0,x1=w-1,y0=0,y1=h-1;
+  while(x0<w&&cc[x0]<tc)x0++;while(x1>x0&&cc[x1]<tc)x1--;while(y0<h&&rc[y0]<trr)y0++;while(y1>y0&&rc[y1]<trr)y1--;
+  if(x0>=w||y0>=h)return null;
+  return{x:x0/w,y:y0/h,w:(x1-x0+1)/w,h:(y1-y0+1)/h};
+}
+async function loadFile(file){
+  const src=await decode(file);const[nw,nh]=dims(src);const k=Math.min(1,900/Math.max(nw,nh));
+  const pv=document.createElement('canvas');pv.width=Math.max(1,Math.round(nw*k));pv.height=Math.max(1,Math.round(nh*k));
+  pv.getContext('2d').drawImage(src,0,0,pv.width,pv.height);if(src.close)src.close();
+  const id='i'+(++seq);images.set(id,{id,name:file.name,file,pv,bbox:detectBBox(pv,S.sens)});return id;
+}
+function drawCell(ctx,W,H,ppm,item,src,im){
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  const[fw,fh]=dims(src);let sx=0,sy=0,sw=fw,sh=fh;
+  const trim=item.trim==null?S.trim:item.trim;
+  if(trim&&im.bbox){sx=im.bbox.x*fw;sy=im.bbox.y*fh;sw=im.bbox.w*fw;sh=im.bbox.h*fh}
+  const pad=trim?Math.min(S.pad*ppm,W/4,H/4):0,aw=W-2*pad,ah=H-2*pad;
+  let rot=((item.rot||0)%360+360)%360;
+  if(S.autorot&&Math.abs(sw-sh)>Math.min(sw,sh)*0.02&&(sw>sh)!==(aw>ah)&&Math.abs(aw-ah)>1)rot=(rot+90)%360;
+  const sw90=rot%180!==0,iw=sw90?sh:sw,ih=sw90?sw:sh;let dw,dh;
+  if(S.fit==='stretch'){dw=aw;dh=ah}else{const k=S.fit==='cover'?Math.max(aw/iw,ah/ih):Math.min(aw/iw,ah/ih);dw=iw*k;dh=ih*k}
+  const z=item.zoom||1;dw*=z;dh*=z;
+  if(item.bw>0&&item.bh>0){const kb=Math.min(item.bw*ppm/iw,item.bh*ppm/ih);dw=iw*kb;dh=ih*kb}
+  if(item.mw>0&&item.mh>0){dw=item.mw*ppm;dh=item.mh*ppm}
+  ctx.save();ctx.beginPath();ctx.rect(pad,pad,aw,ah);ctx.clip();
+  ctx.translate(W/2+(item.dx||0)*aw,H/2+(item.dy||0)*ah);ctx.scale(item.fh?-1:1,item.fv?-1:1);ctx.rotate((rot+(item.tilt||0))*Math.PI/180);
+  const f=[];if(item.bri!=null&&item.bri!==100)f.push(`brightness(${item.bri}%)`);if(item.con!=null&&item.con!==100)f.push(`contrast(${item.con}%)`);if(item.sat!=null&&item.sat!==100)f.push(`saturate(${item.sat}%)`);
+  if(f.length)ctx.filter=f.join(' ');
+  const w0=sw90?dh:dw,h0=sw90?dw:dh;ctx.imageSmoothingQuality='high';ctx.drawImage(src,sx,sy,sw,sh,-w0/2,-h0/2,w0,h0);ctx.restore();
+  return{dw:dw/ppm,dh:dh/ppm,ar:iw/ih,aw:aw/ppm,ah:ah/ppm};
+}
+
+/* ---------- disegno ---------- */
+function markLines(l){
+  const out=[],off=1;const lenT=Math.min(5,l.oy-off-0.5),lenS=Math.min(5,l.ox-off-0.5);
+  const xs=new Set(),ys=new Set();
+  for(let c=0;c<l.cols;c++){const x=l.ox+c*(l.iw+S.gap);xs.add(+x.toFixed(3));xs.add(+(x+l.iw).toFixed(3))}
+  for(let r=0;r<l.rows;r++){const y=l.oy+r*(l.ih+S.gap);ys.add(+y.toFixed(3));ys.add(+(y+l.ih).toFixed(3))}
+  if(lenT>=1)for(const x of xs){out.push([x,l.oy-off-lenT,x,l.oy-off]);out.push([x,l.oy+l.gh+off,x,l.oy+l.gh+off+lenT])}
+  if(lenS>=1)for(const y of ys){out.push([l.ox-off-lenS,y,l.ox-off,y]);out.push([l.ox+l.gw+off,y,l.ox+l.gw+off+lenS,y])}
+  return out;
+}
+function render(){
+  L=layout();save();
+  const st=$('#stage'),sh=$('#sheet');
+  SC=Math.max(0.3,Math.min((st.clientWidth-56)/L.w,(st.clientHeight-64)/L.h));
+  sh.style.width=L.w*SC+'px';sh.style.height=L.h*SC+'px';
+  let html=`<div class="label">${sheetName()} · ${fmt(L.w,1)} × ${fmt(L.h,1)} mm</div>`;
+  html+=`<div class="mguide" style="left:${S.margin*SC}px;top:${S.margin*SC}px;width:${Math.max(0,L.w-2*S.margin)*SC}px;height:${Math.max(0,L.h-2*S.margin)*SC}px"></div>`;
+  if(S.marks)html+=`<svg class="marks" viewBox="0 0 ${L.w} ${L.h}">${markLines(L).map(([a,b,c,d])=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="#000" stroke-width="0.15"/>`).join('')}</svg>`;
+  const fs=Math.max(10,Math.min(L.iw,L.ih)*SC*0.35);
+  html+=L.cells.map(c=>`<div class="cell${disabled.has(c.key)?' off':''}${sel===c.key?' sel':''}" data-key="${c.key}" style="left:${c.x*SC}px;top:${c.y*SC}px;width:${c.w*SC}px;height:${c.h*SC}px"><span class="plus" style="font-size:${fs}px">+</span></div>`).join('');
+  sh.innerHTML=html;
+  const pg=pages[cur]||{},dpr=window.devicePixelRatio||1;
+  for(const el of sh.querySelectorAll('.cell')){const it=pg[el.dataset.key];const im=it&&images.get(it.img);if(!im)continue;
+    const cv=document.createElement('canvas'),ppm=SC*dpr;cv.width=Math.max(1,Math.round(L.iw*ppm));cv.height=Math.max(1,Math.round(L.ih*ppm));
+    drawCell(cv.getContext('2d'),cv.width,cv.height,ppm,it,im.pv,im);el.textContent='';el.appendChild(cv);el.classList.add('full');el.draggable=!editMode;el.title=im.name}
+  const n=activeKeys().length;
+  $('#count').textContent=n;
+  $('#info').textContent=L.cells.length?`${L.cols} colonne × ${L.rows} righe${disabled.size?` · ${L.cells.length-n} escluse`:''}${L.rotated?' · elemento ruotato per farne entrare di più':''}`:'Il formato non entra nel foglio';
+  $('#rows').value=L.rows;$('#cols').value=L.cols;$('#rows').disabled=$('#cols').disabled=false;
+  $('#over').hidden=!L.over;
+  const k=S.unit==='cm'?10:1,o=S.unit==='cm'?'mm':'cm',ko=S.unit==='cm'?1:10;
+  $('#conv').textContent=`= ${fmt(S.iw/ko,2)} × ${fmt(S.ih/ko,2)} ${o}`;
+  $('#editBtn').classList.toggle('on',editMode);$('#editBtn').textContent=editMode?'Fine modifica':'Modifica caselle';$('#editHint').hidden=!editMode;
+  renderTabs();updateSel();
+}
+const sheetName=()=>S.sheet==='Personalizzato'?'Personalizzato':S.sheet;
+function renderTabs(){
+  const keys=activeKeys();
+  $('#tabs').innerHTML=pages.map((p,i)=>{const f=keys.filter(k=>p[k]).length;return`<div class="tab${i===cur?' on':''}" data-i="${i}">Foglio ${i+1} <small>${f}/${keys.length}</small>${pages.length>1?`<button class="x" data-del="${i}" aria-label="Elimina foglio ${i+1}">×</button>`:''}</div>`}).join('')+`<div class="tab add" id="addPage">+ Foglio</div>`;
+}
+$('#tabs').onclick=e=>{const d=e.target.closest('[data-del]');if(d){const i=+d.dataset.del;pages.splice(i,1);cur=Math.min(cur,pages.length-1);sel=null;render();return}
+  if(e.target.closest('#addPage')){pages.push({});cur=pages.length-1;sel=null;render();return}
+  const t=e.target.closest('.tab');if(t){cur=+t.dataset.i;sel=null;render()}};
+function updateSel(){const it=sel&&pages[cur][sel],im=it&&images.get(it.img);$('#selbox').classList.toggle('show',!!im);if(im)$('#selName').textContent=im.name}
+
+/* ---------- interazione ---------- */
+const sheetEl=$('#sheet');
+sheetEl.addEventListener('click',e=>{const c=e.target.closest('.cell');if(!c)return;const k=c.dataset.key;
+  if(editMode){disabled.has(k)?disabled.delete(k):disabled.add(k);render();return}
+  if(disabled.has(k))return;
+  if(pages[cur][k]){sel=sel===k?null:k;markSel()}else{pendingKey=k;$('#fileIn').value='';$('#fileIn').click()}});
+$('#importBtn').onclick=()=>{pendingKey=null;$('#fileIn').value='';$('#fileIn').click()};
+$('#fileIn').onchange=e=>{const f=[...e.target.files];if(f.length)handleFiles(f,pendingKey)};
+$('#sReplace').onclick=()=>{$('#fileOne').value='';$('#fileOne').click()};
+$('#fileOne').onchange=async e=>{const f=e.target.files[0];if(!f||!sel)return;busy('Carico la foto…','',0);try{const id=await loadFile(f);pages[cur][sel]={img:id,rot:0}}catch(err){alertMsg(err.message)}busyOff();render()};
+$('#sRotate').onclick=()=>{const it=pages[cur][sel];if(it){it.rot=((it.rot||0)+90)%360;render()}};
+$('#sAll').onclick=()=>{const it=pages[cur][sel];if(it){for(const k of activeKeys())pages[cur][k]={...it};render()}};
+$('#sDel').onclick=()=>{delete pages[cur][sel];sel=null;render()};
+document.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&sel&&!ed&&!/INPUT|SELECT/.test(document.activeElement.tagName)){delete pages[cur][sel];sel=null;render()}});
+
+let dragFrom=null;
+sheetEl.addEventListener('dragstart',e=>{const c=e.target.closest('.cell');if(!c)return;dragFrom=c.dataset.key;e.dataTransfer.setData('text/plain',dragFrom);e.dataTransfer.effectAllowed='move'});
+sheetEl.addEventListener('dragend',()=>{dragFrom=null});
+const stage=$('#stage');
+stage.addEventListener('dragover',e=>{e.preventDefault();stage.classList.add('drag');sheetEl.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));const c=e.target.closest('.cell');if(c&&!c.classList.contains('off'))c.classList.add('drop')});
+stage.addEventListener('dragleave',e=>{if(!stage.contains(e.relatedTarget)){stage.classList.remove('drag');sheetEl.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))}});
+stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('drag');const c=e.target.closest('.cell');const k=c&&!c.classList.contains('off')?c.dataset.key:null;
+  const files=[...e.dataTransfer.files].filter(f=>f.type.startsWith('image/'));
+  if(files.length){handleFiles(files,k);return}
+  if(dragFrom&&k&&dragFrom!==k){const p=pages[cur],a=p[dragFrom],b=p[k];if(b)p[dragFrom]=b;else delete p[dragFrom];if(a)p[k]=a;sel=k}
+  dragFrom=null;render()});
+
+function ask(name){return new Promise(res=>{$('#askName').textContent=name;const o=$('#askOvl');o.classList.add('show');
+  o.onclick=e=>{const b=e.target.closest('[data-a]');if(!b&&e.target!==o)return;o.classList.remove('show');o.onclick=null;res(b?b.dataset.a:'cancel')}})}
+function busy(t,p,v){$('#busyT').textContent=t;$('#busyP').textContent=p;$('#busyBar').style.width=(v*100)+'%';$('#busyOvl').classList.add('show')}
+function busyOff(){$('#busyOvl').classList.remove('show')}
+function alertMsg(m){$('#foot').textContent=m}
+
+async function handleFiles(files,key){
+  files.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+  const keys=activeKeys();if(!keys.length){alertMsg('Non ci sono caselle attive in questo schema.');return}
+  if(files.length===1&&key){
+    const a=await ask(files[0].name);if(a==='cancel')return;
+    busy('Carico la foto…',files[0].name,.5);let id;try{id=await loadFile(files[0])}catch(err){busyOff();alertMsg(files[0].name+': '+err.message);return}busyOff();
+    const p=pages[cur];
+    if(a==='one')p[key]={img:id,rot:0};
+    else if(a==='empty'){p[key]={img:id,rot:0};for(const k of keys)if(!p[k])p[k]={img:id,rot:0}}
+    else for(const k of keys)p[k]={img:id,rot:0};
+    render();return;
+  }
+  const sz=await askSize(`Hai scelto ${files.length} foto. Scegli la misura interna da usare per tutte.`);
+  if(!sz)return;
+  const ids=[],bad=[];
+  for(let i=0;i<files.length;i++){busy('Carico le foto…',`${i+1} di ${files.length} · ${files[i].name}`,(i+1)/files.length);
+    try{ids.push(await loadFile(files[i]))}catch(err){bad.push(files[i].name)}}
+  busyOff();
+  let p=cur,k=key?Math.max(0,keys.indexOf(key)):0;
+  for(const id of ids){for(;;){if(!pages[p])pages[p]={};if(k>=keys.length){p++;k=0;continue}if(!pages[p][keys[k]]){pages[p][keys[k]]={img:id,rot:0,...sz};k++;break}k++}}
+  alertMsg(`${ids.length} foto caricate${pages.length>1?` su ${pages.length} fogli`:''}.${bad.length?' Non lette: '+bad.join(', '):''}`);
+  render();
+}
+
+/* ---------- PDF ---------- */
+let downloads=null;
+if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});
+$('#pdfBtn').onclick=async()=>{
+  if(!window.jspdf){$('#pdfMsg').textContent='Libreria PDF non caricata: ricarica la pagina.';return}
+  const l=layout(),ppm=S.dpi/25.4,{jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:l.w>l.h?'landscape':'portrait',unit:'mm',format:[l.w,l.h],compress:true});
+  const keys=activeKeys(),used=[...new Set(pages.flatMap(p=>keys.map(k=>p[k]&&p[k].img).filter(Boolean)))];
+  const full=new Map();$('#pdfBtn').disabled=true;
+  try{
+    for(let i=0;i<used.length;i++){const im=images.get(used[i]);busy('Preparo il PDF…',`Foto ${i+1} di ${used.length}`,(i+1)/(used.length+pages.length));
+      const src=await decode(im.file),[fw,fh]=dims(src),bb=S.trim&&im.bbox?im.bbox:{w:1,h:1};
+      const k=Math.min(1,Math.max(l.iw,l.ih)*ppm*1.15/Math.max(bb.w*fw,bb.h*fh));
+      const c=document.createElement('canvas');c.width=Math.max(1,Math.round(fw*k));c.height=Math.max(1,Math.round(fh*k));
+      const cx=c.getContext('2d');cx.imageSmoothingQuality='high';cx.drawImage(src,0,0,c.width,c.height);if(src.close)src.close();full.set(used[i],c)}
+    const cache=new Map(),W=Math.round(l.iw*ppm),H=Math.round(l.ih*ppm),cv=document.createElement('canvas');cv.width=W;cv.height=H;
+    pages.forEach((p,pi)=>{if(pi)doc.addPage([l.w,l.h],l.w>l.h?'landscape':'portrait');
+      busy('Preparo il PDF…',`Foglio ${pi+1} di ${pages.length}`,(used.length+pi+1)/(used.length+pages.length));
+      for(const c of l.cells){if(disabled.has(c.key))continue;const it=p[c.key];if(!it||!full.has(it.img))continue;
+        const alias=it.img+'_'+hash(JSON.stringify(it));if(!cache.has(alias)){drawCell(cv.getContext('2d'),W,H,ppm,it,full.get(it.img),images.get(it.img));cache.set(alias,cv.toDataURL('image/jpeg',0.93))}
+        doc.addImage(cache.get(alias),'JPEG',c.x,c.y,c.w,c.h,alias,'NONE')}
+      if(S.marks){doc.setDrawColor(0);doc.setLineWidth(0.1);for(const[a,b,c2,d]of markLines(l))doc.line(a,b,c2,d)}});
+    const blob=doc.output('blob'),name=`impaginato ${sheetName().replace(/[^\w\s-]/g,'')} ${fmt(l.iw/10,1)}x${fmt(l.ih/10,1)}cm.pdf`.replace(/,/g,'.');
+    busyOff();
+    if(downloads){try{await downloads.save({filename:name,data:blob});$('#pdfMsg').textContent='PDF salvato.'}catch(err){$('#pdfMsg').textContent=err&&err.code==='declined'?'Salvataggio annullato.':'Download non disponibile qui: apri la pagina in un browser sul computer.'}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();$('#pdfMsg').textContent='PDF generato.'}
+  }catch(err){busyOff();$('#pdfMsg').textContent='Errore: '+err.message}
+  $('#pdfBtn').disabled=false;
+};
+
+/* ---------- misura interna per più foto ---------- */
+function askSize(txt){return new Promise(res=>{
+  const l=layout(),R=l.rotated,k=S.unit==='cm'?10:1,pd=S.trim?S.pad:0;
+  const aw=(R?l.ih:l.iw)-2*pd,ah=(R?l.iw:l.ih)-2*pd;
+  $('#sizeTxt').textContent=txt;document.querySelectorAll('.szU').forEach(x=>x.textContent='('+S.unit+')');
+  $('#szMode').value='auto';$('#szW').value=fmt(aw/k,2);$('#szH').value=fmt(ah/k,2);
+  const upd=()=>{const m=$('#szMode').value;$('#szDims').style.display=m==='auto'||m==='fill'?'none':'';
+    $('#szInfo').textContent=({auto:'Ogni foto si adatta alla casella come da impostazioni.',fill:`Ogni foto prende ${fmt(aw/k,2)} × ${fmt(ah/k,2)} ${S.unit}, cioè tutta la casella tolto il contorno.`,box:'Ogni foto entra in questa misura mantenendo le sue proporzioni.',exact:'Ogni foto prende esattamente questa misura, anche se si deforma.'})[m]};
+  $('#szMode').onchange=upd;upd();
+  const o=$('#sizeOvl');o.classList.add('show');
+  const done=v=>{o.classList.remove('show');res(v)};
+  $('#szCancel').onclick=()=>done(null);
+  $('#szOk').onclick=()=>{const m=$('#szMode').value;if(m==='auto')return done({});
+    let w=m==='fill'?aw:num($('#szW').value)*k,h=m==='fill'?ah:num($('#szH').value)*k;
+    if(!(w>0&&h>0)){$('#szInfo').textContent='Scrivi larghezza e altezza.';return}
+    if(R)[w,h]=[h,w];w=+w.toFixed(2);h=+h.toFixed(2);
+    done(m==='box'?{bw:w,bh:h}:{mw:w,mh:h})};
+})}
+$('#sizeAllBtn').onclick=async()=>{const n=pages.reduce((a,p)=>a+Object.keys(p).length,0);
+  if(!n){alertMsg('Prima carica qualche foto.');return}
+  const sz=await askSize(`Cambia la misura interna di tutte le foto già caricate (${n} caselle).`);if(!sz)return;
+  for(const p of pages)for(const k in p){const it=p[k];delete it.mw;delete it.mh;delete it.bw;delete it.bh;Object.assign(it,sz)}
+  render()};
+
+/* ---------- editor foto ---------- */
+const EDK=['zoom','dx','dy','tilt','fh','fv','bri','con','sat','trim','rot','mw','mh','bw','bh'];
+let ed=null,edKey=null,edLast=null;
+const uk=()=>S.unit==='cm'?10:1;
+const edCv=$('#edCv');
+function openEditor(k){const it=pages[cur][k],im=it&&images.get(it.img);if(!im)return;
+  edKey=k;ed={...it};$('#edName').textContent=im.name;
+  const maxW=Math.min(560,window.innerWidth-80),maxH=Math.min(460,window.innerHeight-120);
+  const s=Math.min(maxW/L.iw,maxH/L.ih);edCv.style.width=L.iw*s+'px';edCv.style.height=L.ih*s+'px';
+  const dpr=window.devicePixelRatio||1;edCv.width=Math.round(L.iw*s*dpr);edCv.height=Math.round(L.ih*s*dpr);edCv._ppm=s*dpr;
+  $('#edOvl').classList.add('show');edSync();}
+function edSync(){
+  const v=(k,d)=>ed[k]==null?d:ed[k];
+  $('#eZoom').value=Math.round(v('zoom',1)*100);$('#vZoom').textContent=Math.round(v('zoom',1)*100)+'%';
+  $('#eTilt').value=v('tilt',0);$('#vTilt').textContent=fmt(v('tilt',0),1)+'°';
+  for(const[k,id]of[['bri','Bri'],['con','Con'],['sat','Sat']]){$('#e'+id).value=v(k,100);$('#v'+id).textContent=v(k,100)+'%'}
+  $('#eTrim').value=ed.trim==null?'g':ed.trim?'1':'0';
+  $('#eFh').classList.toggle('on',!!ed.fh);$('#eFv').classList.toggle('on',!!ed.fv);
+  const im=images.get(ed.img);edLast=drawCell(edCv.getContext('2d'),edCv.width,edCv.height,edCv._ppm,ed,im.pv,im);
+  const man=(ed.mw>0&&ed.mh>0)||(ed.bw>0&&ed.bh>0),k=uk();
+  const R=L.rotated,dw=R?edLast.dh:edLast.dw,dh=R?edLast.dw:edLast.dh,aw=R?edLast.ah:edLast.aw,ah=R?edLast.aw:edLast.ah;
+  $('#eUnit').textContent=S.unit;$('#eMw').value=fmt(dw/k,2);$('#eMh').value=fmt(dh/k,2);
+  $('#eZoom').disabled=man;
+  $('#eSizeInfo').textContent=`${man?'Misura manuale':'Misura automatica'} · area utile ${fmt(aw/k,2)} × ${fmt(ah/k,2)} ${S.unit}${R?' (il formato è girato sul foglio)':''}`;
+}
+function setSize(which){const k=uk(),R=L.rotated;let w=num($('#eMw').value)*k,h=num($('#eMh').value)*k;
+  const ar=edLast?(R?1/edLast.ar:edLast.ar):1;
+  if($('#eLock').checked&&edLast){if(which==='w'&&w>0)h=w/ar;else if(which==='h'&&h>0)w=h*ar}
+  if(w>0&&h>0){if(R)[w,h]=[h,w];ed.mw=+w.toFixed(2);ed.mh=+h.toFixed(2);delete ed.bw;delete ed.bh}edSync()}
+$('#eMw').addEventListener('change',()=>setSize('w'));$('#eMh').addEventListener('change',()=>setSize('h'));
+$('#eFill').onclick=()=>{if(edLast){ed.mw=+edLast.aw.toFixed(2);ed.mh=+edLast.ah.toFixed(2);delete ed.bw;delete ed.bh}edSync()};
+$('#eAutoSize').onclick=()=>{delete ed.mw;delete ed.mh;delete ed.bw;delete ed.bh;edSync()};
+$('#eZoom').oninput=e=>{ed.zoom=e.target.value/100;edSync()};
+$('#eTilt').oninput=e=>{ed.tilt=+e.target.value;edSync()};
+$('#eBri').oninput=e=>{ed.bri=+e.target.value;edSync()};
+$('#eCon').oninput=e=>{ed.con=+e.target.value;edSync()};
+$('#eSat').oninput=e=>{ed.sat=+e.target.value;edSync()};
+$('#eTrim').onchange=e=>{const v=e.target.value;ed.trim=v==='g'?null:v==='1';edSync()};
+$('#eRot').onclick=()=>{ed.rot=((ed.rot||0)+90)%360;edSync()};
+$('#eFh').onclick=()=>{ed.fh=!ed.fh;edSync()};$('#eFv').onclick=()=>{ed.fv=!ed.fv;edSync()};
+$('#eCenter').onclick=()=>{ed.dx=0;ed.dy=0;edSync()};
+$('#eReset').onclick=()=>{ed={img:ed.img,rot:0};edSync()};
+$('#eCancel').onclick=()=>{$('#edOvl').classList.remove('show');ed=null};
+$('#eOk').onclick=()=>{const vals={};for(const k of EDK)vals[k]=ed[k];
+  const apply=it=>{for(const k of EDK){if(vals[k]==null)delete it[k];else it[k]=vals[k]}};
+  if($('#eAllSame').checked){for(const p of pages)for(const k in p)if(p[k]&&p[k].img===ed.img)apply(p[k])}else apply(pages[cur][edKey]);
+  $('#edOvl').classList.remove('show');ed=null;render()};
+let drag=null;
+edCv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,dx:ed.dx||0,dy:ed.dy||0};edCv.setPointerCapture(e.pointerId)});
+edCv.addEventListener('pointermove',e=>{if(!drag)return;const r=edCv.getBoundingClientRect();ed.dx=drag.dx+(e.clientX-drag.x)/r.width;ed.dy=drag.dy+(e.clientY-drag.y)/r.height;edSync()});
+edCv.addEventListener('pointerup',()=>{drag=null});
+edCv.addEventListener('wheel',e=>{e.preventDefault();if(ed.mw>0&&ed.mh>0){const f=e.deltaY<0?1.03:1/1.03;ed.mw=+(ed.mw*f).toFixed(2);ed.mh=+(ed.mh*f).toFixed(2);edSync();return}ed.zoom=Math.min(4,Math.max(.2,(ed.zoom||1)*(e.deltaY<0?1.06:1/1.06)));edSync()},{passive:false});
+$('#sEdit').onclick=()=>{if(sel)openEditor(sel)};
+sheetEl.addEventListener('dblclick',e=>{const c=e.target.closest('.cell');if(c&&!editMode&&pages[cur][c.dataset.key]){sel=c.dataset.key;markSel();openEditor(sel)}});
+function markSel(){sheetEl.querySelectorAll('.cell.sel').forEach(x=>x.classList.remove('sel'));if(sel){const c=sheetEl.querySelector(`.cell[data-key="${sel}"]`);if(c)c.classList.add('sel')}updateSel()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ed){$('#edOvl').classList.remove('show');ed=null}});
+function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return(h>>>0).toString(36)}
+
+new ResizeObserver(()=>{if(L)render()}).observe($('#stage'));
+syncUI();render();
+}
+</script>
+</body>
+</html>

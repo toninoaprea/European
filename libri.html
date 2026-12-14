@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Impaginatore libri</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: banco di lavoro di una copisteria, preciso e pratico
+   IDEA: i fogli piegati a libretto stesi sul tappetino da taglio, fronte e retro
+   PICTURE: ogni foglio di stampa con le due pagine affiancate e i numeri grandi
+   COLOUR and TYPE: verde tappetino #1f5a4a, bianco carta, arancio cutter #ff7a1a; Archivo + Inter
+   LAYOUT: pannello comandi a sinistra, fogli in griglia a destra; sotto 860px i fogli vanno sopra */
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f2,#14181a);--panel:light-dark(#fff,#1c2124);--ink:light-dark(#15191b,#e8ecec);--mute:light-dark(#5d6669,#9aa5a8);--line:light-dark(#dfe3e2,#2e3639);--mat:#1f5a4a;--mat2:#2b7360;--acc:#ff7a1a;--soft:light-dark(#eef1f0,#242b2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+h1,h2{font-family:Archivo,Inter,sans-serif;margin:0}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:340px minmax(0,1fr);height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 18px 40px}
+.nav{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px}
+.nav a{flex:1;text-align:center;padding:9px 0;text-decoration:none;color:var(--ink);font-weight:500;font-size:14px}
+.nav a.on{background:var(--mat);color:#fff}
+aside h1{font-size:24px;line-height:1.1;margin-bottom:4px}
+.sub{color:var(--mute);font-size:13px;margin:0 0 14px}
+.sec{border-top:1px solid var(--line);padding:14px 0 6px}
+.sec h2{font-size:15px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap}
+.f{display:flex;flex-direction:column;gap:3px;flex:1 1 0}
+.f label{font-size:13px;color:var(--mute)}
+input[type=text],input[type=number],select{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.btn{height:40px;border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:0 12px;cursor:pointer;font-size:14px;font-weight:500}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#1a0d00;font-weight:600}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.w100{width:100%}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:8px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--mat);flex:none}
+.conv{font-size:13px;color:var(--mute);margin:0 0 10px}
+.warn{color:#d43a2a;font-size:13px;margin:0 0 10px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:16px;text-align:center;cursor:pointer;margin-bottom:10px}
+.drop.on{border-color:var(--acc);background:var(--soft)}
+.drop b{display:block;font-size:15px}
+.drop span{font-size:13px;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+</style>
+<div class="app">
+<aside>
+  <nav class="nav"><a href="index.html">Biglietti</a><a href="libri.html" class="on">Libri</a></nav>
+  <h1>Impaginatore libri</h1>
+  <p class="sub">Carica il PDF: le pagine vengono messe in ordine a libretto, pronte da stampare fronte/retro e piegare.</p>
+
+  <div class="sec">
+    <h2>PDF</h2>
+    <div class="drop" id="drop" tabindex="0" role="button"><b id="dropT">Scegli o trascina il PDF</b><span id="dropS">Le pagine restano vettoriali, nessuna perdita di qualità</span></div>
+    <div class="row"><div class="f"><label for="pages">Numero di pagine</label><input id="pages" type="number" min="1" max="2000"></div></div>
+    <p class="conv" id="pagesInfo"></p>
+  </div>
+
+  <div class="sec">
+    <h2>Formato</h2>
+    <div class="row"><div class="f"><label for="book">Pagina del libro</label><select id="book"></select></div></div>
+    <div class="row" id="bookCustom" hidden>
+      <div class="f"><label for="bw">Larghezza mm</label><input id="bw" type="text" inputmode="decimal"></div>
+      <div class="f"><label for="bh">Altezza mm</label><input id="bh" type="text" inputmode="decimal"></div>
+    </div>
+    <div class="row"><div class="f"><label for="sheet">Foglio di stampa</label><select id="sheet"></select></div></div>
+    <div class="row" id="sheetCustom" hidden>
+      <div class="f"><label for="sw">Larghezza mm</label><input id="sw" type="text" inputmode="decimal"></div>
+      <div class="f"><label for="sh">Altezza mm</label><input id="sh" type="text" inputmode="decimal"></div>
+    </div>
+    <p class="conv" id="sizeInfo"></p>
+    <p class="warn" id="sizeWarn" hidden></p>
+    <div class="row">
+      <div class="f"><label for="gut">Spazio al centro mm</label><input id="gut" type="text" inputmode="decimal"></div>
+      <div class="f"><label for="fit">Pagine del PDF</label><select id="fit"><option value="contain">Adatta al formato</option><option value="real">Dimensione reale</option></select></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>Ordine</h2>
+    <div class="row"><div class="f"><label for="blanks">Pagine bianche da aggiungere</label>
+      <select id="blanks"><option value="end">In fondo al libro</option><option value="beforeLast">Prima dell'ultima pagina (retro di copertina resta ultimo)</option></select></div></div>
+    <div class="row"><div class="f"><label for="sig">Fascicoli</label>
+      <select id="sig"><option value="0">Un solo fascicolo (punto metallico)</option><option value="1">Fascicoli da 1 foglio (4 pagine)</option><option value="2">Fascicoli da 2 fogli (8 pagine)</option><option value="3">Fascicoli da 3 fogli (12 pagine)</option><option value="4">Fascicoli da 4 fogli (16 pagine)</option><option value="5">Fascicoli da 5 fogli (20 pagine)</option><option value="6">Fascicoli da 6 fogli (24 pagine)</option><option value="8">Fascicoli da 8 fogli (32 pagine)</option></select></div></div>
+    <p class="conv">Per libri spessi da cucire o incollare conviene dividerli in fascicoli.</p>
+  </div>
+
+  <div class="sec">
+    <h2>Esporta</h2>
+    <label class="chk"><input type="checkbox" id="rot"> Ruota i retri di 180°</label>
+    <p class="conv" style="margin-top:-4px">Attivalo solo se, stampando fronte/retro, i retri ti escono capovolti.</p>
+    <label class="chk"><input type="checkbox" id="marks"> Segni di taglio e di piega</label>
+    <button class="btn pri w100" id="dlAll">Scarica PDF fronte/retro</button>
+    <div class="grid2" style="margin-top:6px"><button class="btn" id="dlFront">Solo fronti</button><button class="btn" id="dlBack">Solo retri</button></div>
+    <p class="conv" id="dlMsg" style="margin-top:8px"></p>
+  </div>
+</aside>
+<style>
+main{display:flex;flex-direction:column;min-height:0}
+.top{padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+.big{font-family:Archivo,sans-serif;font-size:34px;line-height:1;color:var(--mat2)}
+.top .it{display:flex;gap:8px;align-items:baseline}
+.top .it span{color:var(--mute);font-size:14px}
+.top .tip{flex-basis:100%;font-size:13px;color:var(--mute)}
+#stage{flex:1;overflow:auto;background-color:var(--mat);padding:22px;
+ background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.14) 1px,transparent 1px);
+ background-size:20px 20px,20px 20px,100px 100px,100px 100px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:18px}
+.card{background:rgba(0,0,0,.18);border-radius:12px;padding:12px;color:#e9f4f0}
+.card h3{font:600 14px Inter,sans-serif;margin:0 0 8px;display:flex;justify-content:space-between}
+.card h3 small{font-weight:400;opacity:.75}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.side .lb{font-size:12px;opacity:.8;margin-bottom:4px}
+.sheetm{position:relative;background:#fff;box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.sheetm.r180 .pg{transform:rotate(180deg)}
+.pg{position:absolute;background:#fff;outline:1px solid #cfd8d5;overflow:hidden;display:grid;place-items:center}
+.pg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.pg b{position:relative;font:700 clamp(14px,2.2vw,26px) Archivo,sans-serif;color:#1f5a4a;background:rgba(255,255,255,.85);padding:0 6px;border-radius:4px}
+.pg.bl{background:repeating-linear-gradient(45deg,#f4f6f5 0 5px,#e6ebe9 5px 10px)}
+.pg.bl b{color:#8a9894;font-size:12px;background:none}
+.fold{position:absolute;top:0;bottom:0;border-left:1px dashed #ff7a1a}
+.empty{color:#dcefe8;text-align:center;padding:60px 20px;font-size:16px}
+.list{margin-top:20px;background:rgba(0,0,0,.18);border-radius:12px;padding:14px;color:#e9f4f0}
+.list h3{font:600 14px Inter,sans-serif;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.list pre{margin:0;white-space:pre-wrap;font:13px/1.6 ui-monospace,Menlo,monospace}
+.list .btn{height:34px;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff}
+@media(max-width:860px){body{overflow:auto}.app{grid-template-columns:1fr;height:auto}main{order:-1;min-height:70vh}aside{border-right:0}#cards{grid-template-columns:1fr}}
+</style>
+<main>
+  <div class="top" id="top"></div>
+  <div id="stage"><div id="cards"></div>
+    <div class="list"><h3>Ordine di stampa <button class="btn" id="copy">Copia</button></h3><pre id="order"></pre></div>
+  </div>
+</main>
+</div>
+<style>
+.ovl{position:fixed;inset:0;background:rgba(10,20,18,.55);display:none;place-items:center;z-index:50;padding:16px}
+.ovl.show{display:grid}
+.dlg{background:var(--panel);border-radius:14px;padding:20px;width:min(420px,100%)}
+.dlg h2{font-size:20px;margin-bottom:6px}
+.dlg p{color:var(--mute);margin:0;font-size:14px}
+.bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:var(--acc);width:0}
+</style>
+<div class="ovl" id="busy"><div class="dlg"><h2 id="busyT">Elaboro…</h2><p id="busyP"></p><div class="bar"><i id="busyBar"></i></div></div></div>
+<input type="file" id="fileIn" accept="application/pdf,.pdf" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const BOOKS=[['pdf','Come il PDF',0,0],['A6','A6 — 10,5 × 14,8 cm',105,148],['A5','A5 — 14,8 × 21 cm',148,210],['A4','A4 — 21 × 29,7 cm',210,297],['A3','A3 — 29,7 × 42 cm',297,420],['B5','B5 — 17,6 × 25 cm',176,250],['15x21','15 × 21 cm',150,210],['17x24','17 × 24 cm',170,240],['Q21','Quadrato 21 × 21 cm',210,210],['custom','Personalizzato',0,0]];
+const SHEETS=[['auto','Automatico (il più piccolo che va bene)',0,0],['A5','A5 — 148 × 210 mm',148,210],['A4','A4 — 210 × 297 mm',210,297],['A3','A3 — 297 × 420 mm',297,420],['SRA4','SRA4 — 225 × 320 mm',225,320],['SRA3','SRA3 — 320 × 450 mm',320,450],['A3+','A3+ — 329 × 483 mm',329,483],['33x48','33 × 48 cm',330,480],['Letter','Letter — 215,9 × 279,4 mm',215.9,279.4],['Tabloid','Tabloid — 279,4 × 431,8 mm',279.4,431.8],['custom','Personalizzato',0,0]];
+const AUTO=['A5','A4','A3','SRA4','SRA3','A3+','33x48'];
+const DEF={book:'pdf',bw:148,bh:210,sheet:'auto',sw:320,sh:450,pages:28,gutter:0,fit:'contain',blanks:'end',sig:0,rot:false,marks:true};
+let S={...DEF};
+try{const s=JSON.parse(localStorage.getItem('impaginatore-libri-v1')||'null');if(s)S={...DEF,...s}}catch(e){}
+const save=()=>{try{localStorage.setItem('impaginatore-libri-v1',JSON.stringify(S))}catch(e){}};
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:NaN};
+const fmt=(n,d=1)=>(+n.toFixed(d)).toString().replace('.',',');
+let pdfBytes=null,pdfName='libro',pdfSize=null,thumbs=[],pdfjsDoc=null,thumbJob=0;
+
+$('#book').innerHTML=BOOKS.map(b=>`<option value="${b[0]}">${b[1]}</option>`).join('');
+$('#sheet').innerHTML=SHEETS.map(b=>`<option value="${b[0]}">${b[1]}</option>`).join('');
+function syncUI(){
+  $('#book').value=S.book;$('#bookCustom').hidden=S.book!=='custom';$('#bw').value=fmt(S.bw);$('#bh').value=fmt(S.bh);
+  $('#sheet').value=S.sheet;$('#sheetCustom').hidden=S.sheet!=='custom';$('#sw').value=fmt(S.sw);$('#sh').value=fmt(S.sh);
+  $('#pages').value=S.pages;$('#pages').disabled=!!pdfBytes;$('#gut').value=fmt(S.gutter);$('#fit').value=S.fit;
+  $('#blanks').value=S.blanks;$('#sig').value=S.sig;$('#rot').checked=S.rot;$('#marks').checked=S.marks;
+}
+const bindN=(id,k,min)=>$(id).addEventListener('change',e=>{const n=num(e.target.value);if(n>=min)S[k]=n;syncUI();render()});
+bindN('#bw','bw',20);bindN('#bh','bh',20);bindN('#sw','sw',50);bindN('#sh','sh',50);bindN('#gut','gutter',0);
+$('#pages').addEventListener('change',e=>{const n=Math.round(num(e.target.value));if(n>=1&&n<=2000)S.pages=n;syncUI();render()});
+for(const[id,k]of[['#book','book'],['#sheet','sheet'],['#fit','fit'],['#blanks','blanks']])$(id).onchange=e=>{S[k]=e.target.value;syncUI();render()};
+$('#sig').onchange=e=>{S.sig=+e.target.value;render()};
+$('#rot').onchange=e=>{S.rot=e.target.checked;render()};
+$('#marks').onchange=e=>{S.marks=e.target.checked;render()};
+
+/* ---------- misure ---------- */
+function bookSize(){
+  if(S.book==='pdf')return pdfSize?{...pdfSize}:{w:148,h:210};
+  if(S.book==='custom')return{w:S.bw,h:S.bh};
+  const b=BOOKS.find(x=>x[0]===S.book);return{w:b[2],h:b[3]};
+}
+function orient(w,h,need){const L=need.w>=need.h;return L?{w:Math.max(w,h),h:Math.min(w,h)}:{w:Math.min(w,h),h:Math.max(w,h)}}
+function sheetSize(b){
+  const need={w:2*b.w+S.gutter,h:b.h};
+  if(S.sheet==='auto'){for(const k of AUTO){const s=SHEETS.find(x=>x[0]===k),o=orient(s[2],s[3],need);if(o.w>=need.w-0.6&&o.h>=need.h-0.6)return{...o,name:s[0],need}}
+    return{w:need.w,h:need.h,name:'su misura',need}}
+  const s=S.sheet==='custom'?['custom','Personalizzato',S.sw,S.sh]:SHEETS.find(x=>x[0]===S.sheet);
+  const o=orient(s[2],s[3],need);return{...o,name:S.sheet==='custom'?'personalizzato':s[0],need};
+}
+/* ---------- ordine ---------- */
+function sequence(){
+  const P=S.pages,T=Math.ceil(P/4)*4,bl=Array(T-P).fill(null);let l=[...Array(P).keys()];
+  if(S.blanks==='beforeLast'&&P>1)l=[...l.slice(0,P-1),...bl,l[P-1]];else l=l.concat(bl);
+  return l;
+}
+function impose(N){
+  const per=S.sig>0?S.sig*4:N,out=[];let sg=0;
+  for(let o=0;o<N;o+=per){const n=Math.min(per,N-o);sg++;
+    for(let i=0;i<n/4;i++)out.push({sig:sg,front:[o+n-1-2*i,o+2*i],back:[o+2*i+1,o+n-2-2*i]})}
+  return{sheets:out,sigs:sg};
+}
+const lab=(list,p)=>list[p]==null?'bianca':String(list[p]+1);
+
+/* ---------- anteprima ---------- */
+function render(){
+  save();
+  const b=bookSize(),s=sheetSize(b),list=sequence(),{sheets,sigs}=impose(list.length);
+  const added=list.length-S.pages;
+  $('#pagesInfo').textContent=added?`Diventano ${list.length} pagine: aggiungo ${added} ${added===1?'pagina bianca':'pagine bianche'} (servono multipli di 4).`:`${S.pages} è già multiplo di 4: nessuna pagina bianca da aggiungere.`;
+  $('#sizeInfo').textContent=`Pagina ${fmt(b.w)} × ${fmt(b.h)} mm su foglio ${s.name} ${s.w>=s.h?'orizzontale':'verticale'} ${fmt(s.w)} × ${fmt(s.h)} mm.`;
+  const over=s.need.w>s.w+0.6||s.need.h>s.h+0.6;$('#sizeWarn').hidden=!over;
+  if(over)$('#sizeWarn').textContent=`Due pagine affiancate (${fmt(s.need.w)} × ${fmt(s.need.h)} mm) non entrano in questo foglio.`;
+  $('#top').innerHTML=`<div class="it"><b class="big">${sheets.length}</b><span>${sheets.length===1?'foglio':'fogli'} fronte/retro</span></div>
+    <div class="it"><b class="big">${sheets.length*2}</b><span>facciate</span></div>
+    <div class="it"><b class="big">${list.length}</b><span>pagine${added?` (${added} bianche)`:''}</span></div>
+    ${sigs>1?`<div class="it"><b class="big">${sigs}</b><span>fascicoli</span></div>`:''}
+    <div class="tip">Stampa fronte/retro${s.w>=s.h?' girando sul lato corto':' girando sul lato lungo'}, poi impila i fogli in ordine, piega a metà e pinza o cuci sulla piega.</div>`;
+  const x0=(s.w-s.need.w)/2,y0=(s.h-b.h)/2,pct=(v,t)=>(v/t*100)+'%';
+  const slot=(p,left)=>{const x=left?x0:x0+b.w+S.gutter,i=list[p],bl=i==null,t=!bl&&thumbs[i];
+    return`<div class="pg${bl?' bl':''}" style="left:${pct(x,s.w)};top:${pct(y0,s.h)};width:${pct(b.w,s.w)};height:${pct(b.h,s.h)}">${t?`<img src="${t}" alt="">`:''}<b>${bl?'bianca':i+1}</b></div>`};
+  const mini=(pair,back)=>`<div class="sheetm${back&&S.rot?' r180':''}" style="aspect-ratio:${s.w}/${s.h}">${slot(pair[0],true)}${slot(pair[1],false)}<div class="fold" style="left:${pct(x0+b.w+S.gutter/2,s.w)}"></div></div>`;
+  $('#cards').innerHTML=sheets.map((sh,n)=>`<div class="card"><h3>Foglio ${n+1}${sigs>1?` <small>fascicolo ${sh.sig}</small>`:''}</h3><div class="sides">
+    <div class="side"><div class="lb">Fronte · ${lab(list,sh.front[0])} – ${lab(list,sh.front[1])}</div>${mini(sh.front,false)}</div>
+    <div class="side"><div class="lb">Retro · ${lab(list,sh.back[0])} – ${lab(list,sh.back[1])}${S.rot?' · ruotato':''}</div>${mini(sh.back,true)}</div></div></div>`).join('');
+  $('#order').textContent=sheets.map((sh,n)=>`Foglio ${n+1}${sigs>1?` (fasc. ${sh.sig})`:''}:  fronte ${lab(list,sh.front[0])} – ${lab(list,sh.front[1])}   ·   retro ${lab(list,sh.back[0])} – ${lab(list,sh.back[1])}`).join('\n');
+  const dis=!pdfBytes||over;['#dlAll','#dlFront','#dlBack'].forEach(id=>$(id).disabled=dis);
+  if(!pdfBytes)$('#dlMsg').textContent='Carica il PDF per scaricare il file impaginato. Intanto puoi vedere lo schema scrivendo il numero di pagine.';
+}
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#order').textContent);$('#copy').textContent='Copiato'}catch(e){$('#copy').textContent='Non riuscito'}setTimeout(()=>$('#copy').textContent='Copia',1500)};
+
+/* ---------- caricamento PDF ---------- */
+function busy(t,p,v){$('#busyT').textContent=t;$('#busyP').textContent=p;$('#busyBar').style.width=(v*100)+'%';$('#busy').classList.add('show')}
+const busyOff=()=>$('#busy').classList.remove('show');
+const drop=$('#drop');
+drop.onclick=()=>{$('#fileIn').value='';$('#fileIn').click()};
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();drop.click()}};
+$('#fileIn').onchange=e=>{if(e.target.files[0])loadPdf(e.target.files[0])};
+document.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('on')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)drop.classList.remove('on')});
+document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('on');const f=[...e.dataTransfer.files].find(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));if(f)loadPdf(f)});
+async function loadPdf(file){
+  if(!window.PDFLib){$('#dlMsg').textContent='Libreria PDF non caricata: controlla la connessione e ricarica la pagina.';return}
+  busy('Apro il PDF…',file.name,.2);
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const doc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});
+    const n=doc.getPageCount();if(!n)throw new Error('Il PDF non ha pagine');
+    const pg=doc.getPage(0),{width,height}=pg.getSize(),rot=(pg.getRotation().angle%180+180)%180;
+    const mm=25.4/72;pdfSize=rot?{w:height*mm,h:width*mm}:{w:width*mm,h:height*mm};
+    pdfBytes=bytes;pdfName=file.name.replace(/\.pdf$/i,'');S.pages=n;thumbs=[];
+    $('#dropT').textContent=file.name;$('#dropS').textContent=`${n} pagine · ${fmt(pdfSize.w)} × ${fmt(pdfSize.h)} mm · clic per cambiarlo`;
+    $('#dlMsg').textContent='';busyOff();syncUI();render();makeThumbs(bytes,n);
+  }catch(err){busyOff();$('#dlMsg').textContent='Non riesco ad aprire questo PDF: '+err.message}
+}
+async function makeThumbs(bytes,n){
+  const job=++thumbJob;if(!window.pdfjsLib)return;
+  try{
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    if(pdfjsDoc){pdfjsDoc.destroy();pdfjsDoc=null}
+    pdfjsDoc=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
+    for(let i=0;i<n;i++){if(job!==thumbJob)return;
+      const p=await pdfjsDoc.getPage(i+1),v=p.getViewport({scale:1}),sc=220/Math.max(v.width,v.height),vp=p.getViewport({scale:sc});
+      const c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
+      await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;thumbs[i]=c.toDataURL('image/jpeg',.7);p.cleanup();
+      if(i%6===5||i===n-1)render()}
+  }catch(e){console.warn('Anteprime non disponibili',e)}
+}
+
+/* ---------- esportazione ---------- */
+let downloads=null;
+if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});
+async function saveFile(name,bytes){
+  const blob=new Blob([bytes],{type:'application/pdf'});
+  if(downloads){try{await downloads.save({filename:name,data:blob});return'PDF salvato.'}catch(err){return err&&err.code==='declined'?'Salvataggio annullato.':'Download non disponibile qui: apri la pagina in un browser sul computer.'}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();return'PDF generato.';
+}
+async function build(which){
+  const{PDFDocument,degrees,rgb}=PDFLib,mm=72/25.4;
+  const b=bookSize(),s=sheetSize(b),list=sequence(),{sheets}=impose(list.length);
+  const src=await PDFDocument.load(pdfBytes,{ignoreEncryption:true}),out=await PDFDocument.create();
+  busy('Impagino…','Preparo le pagine',.1);
+  const emb=await out.embedPages(src.getPages());
+  const W=s.w*mm,H=s.h*mm,x0=(s.w-s.need.w)/2,y0=(s.h-b.h)/2;
+  const ml=Math.min(5,Math.min(x0,y0)-2.5);
+  const xs=[x0,x0+b.w,...(S.gutter>0?[x0+b.w+S.gutter]:[]),x0+s.need.w],ys=[y0,y0+b.h];
+  for(let n=0;n<sheets.length;n++){busy('Impagino…',`Foglio ${n+1} di ${sheets.length}`,(n+1)/sheets.length);
+    const sides=which==='front'?['front']:which==='back'?['back']:['front','back'];
+    for(const side of sides){const page=out.addPage([W,H]),r=side==='back'&&S.rot,pair=sheets[n][side];
+      pair.forEach((p,k)=>{const i=list[p];if(i==null)return;const e=emb[i],pw=e.width/mm,ph=e.height/mm;
+        const sc=S.fit==='contain'?Math.min(b.w/pw,b.h/ph):1,dw=pw*sc,dh=ph*sc,sx=k===0?x0:x0+b.w+S.gutter;
+        let px=(sx+(b.w-dw)/2)*mm,py=(s.h-y0-(b.h+dh)/2)*mm;
+        if(r){px=W-px;py=H-py;page.drawPage(e,{x:px,y:py,width:dw*mm,height:dh*mm,rotate:degrees(180)})}
+        else page.drawPage(e,{x:px,y:py,width:dw*mm,height:dh*mm})});
+      if(S.marks&&ml>=1){const L=(a,b2,c,d)=>page.drawLine({start:{x:a*mm,y:(s.h-b2)*mm},end:{x:c*mm,y:(s.h-d)*mm},thickness:0.25,color:rgb(0,0,0)});
+        for(const x of xs){L(x,y0-2-ml,x,y0-2);L(x,y0+b.h+2,x,y0+b.h+2+ml)}
+        for(const y of ys){L(x0-2-ml,y,x0-2,y);L(x0+s.need.w+2,y,x0+s.need.w+2+ml,y)}}
+    }
+    if(n%4===3)await new Promise(r=>setTimeout(r,0));
+  }
+  return out.save();
+}
+async function exportPdf(which){
+  if(!pdfBytes)return;['#dlAll','#dlFront','#dlBack'].forEach(id=>$(id).disabled=true);
+  try{const bytes=await build(which);busyOff();
+    const suf={all:'impaginato',front:'fronti',back:'retri'}[which];
+    $('#dlMsg').textContent=await saveFile(`${pdfName} ${suf}.pdf`.replace(/[^\p{L}\p{N} ._-]/gu,''),bytes);
+  }catch(err){busyOff();$('#dlMsg').textContent='Errore: '+err.message}
+  render();
+}
+$('#dlAll').onclick=()=>exportPdf('all');$('#dlFront').onclick=()=>exportPdf('front');$('#dlBack').onclick=()=>exportPdf('back');
+
+syncUI();render();
+}
+</script>
+</body>
+</html>
